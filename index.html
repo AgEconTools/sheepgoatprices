@@ -25,7 +25,7 @@
 <!-- The manifest for the species and state this visit opens (?species= and ?state= in the address, else the last ones used),
      written into the page before the browser reads it: an iPhone keeps the first manifest it finds, so a link swapped later
      is too late. An icon added from Tennessee sheep then opens Tennessee sheep. setState() keeps it in step for Android. -->
-<script>(() => { let sp = "goats", st = "tn"; try { const q = new URLSearchParams(location.search); sp = (q.get("species") || localStorage.getItem("sgp.species") || "goats").toLowerCase(); st = (q.get("state") || localStorage.getItem("sgp.state") || "tn").toLowerCase(); } catch (e) { /* the defaults */ } sp = ["sheep", "lamb", "lambs"].includes(sp) ? "sheep" : "goats"; if (!/^[a-z]{2}$/.test(st)) st = "tn"; const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest-" + sp + "-" + st + ".webmanifest"; document.head.appendChild(l); })();</script>
+<script>(() => { let sp = "sheep", st = "tn"; try { const q = new URLSearchParams(location.search); sp = (q.get("species") || localStorage.getItem("sgp.species") || "sheep").toLowerCase(); st = (q.get("state") || localStorage.getItem("sgp.state") || "tn").toLowerCase(); } catch (e) { /* the defaults */ } sp = ["goats", "goat", "kids"].includes(sp) ? "goats" : "sheep"; if (!/^[a-z]{2}$/.test(st)) st = "tn"; const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest-" + sp + "-" + st + ".webmanifest"; document.head.appendChild(l); })();</script>
 <meta name="apple-mobile-web-app-title" content="Sheep &amp; Goat">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#5d1725" media="(prefers-color-scheme: light)">
@@ -711,7 +711,7 @@ details.method > :not(summary) { margin-top: 10px; }
   const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const MON_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  const SPECIES = [{ v: "goats", t: "Goats" }, { v: "sheep", t: "Sheep & lambs" }];
+  const SPECIES = [{ v: "sheep", t: "Sheep" }, { v: "goats", t: "Goats" }];   // sheep first, and opened first (Josh, 12/7/2026)
   const FIRST = "tn";             // listed first and opened first (Josh, 12/7/2026; Mississippi before)
   const FEW = 20;                 // under 20 head: a thin sample, as `ask` marks it
   const END_MIN = 5;              // Latest prices leaves off weight groups at the light or heavy end under this many head
@@ -729,7 +729,7 @@ details.method > :not(summary) { margin-top: 10px; }
     get(k) { try { return localStorage.getItem("sgp." + k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem("sgp." + k, v); } catch (e) { /* private window */ } }
   };
-  const S = { sp: "goats", tab: "week", market: "state",
+  const S = { sp: "sheep", tab: "week", market: "state",
               wcls: null, wgrade: null, tcls: null, tgrade: null, tsid: null, scls: null, sgrade: null, ssid: null, hol: null, nat: "slaughter" };
   let D = null;                   // the state's file for the species on screen
   let LAMB = null, LAMB_ERR = false;
@@ -1720,15 +1720,15 @@ details.method > :not(summary) { margin-top: 10px; }
   }
 
   // first view: ?species= and ?state= in the link, else the last one used
-  let first = FIRST, sp = "goats";
+  let first = FIRST, sp = "sheep";
   try {
     // from the Home Screen with a state picked in the app, the icon's start address is set aside (see FROM_HOME)
     const q = (FROM_HOME && HOME_STATE) ? new URLSearchParams() : new URLSearchParams(location.search);
     first = (q.get("state") || (LINKED ? "" : store.get("state")) || FIRST).toLowerCase();
-    sp = (q.get("species") || (LINKED ? "" : store.get("species")) || "goats").toLowerCase();
+    sp = (q.get("species") || (LINKED ? "" : store.get("species")) || "sheep").toLowerCase();
   } catch (e) { /* no query */ }
   if (!/^[a-z]{2}$/.test(first)) first = FIRST;
-  if (!["goats", "sheep"].includes(sp)) sp = ["goat", "kids"].includes(sp) ? "goats" : ["lamb", "lambs"].includes(sp) ? "sheep" : "goats";
+  if (!["goats", "sheep"].includes(sp)) sp = ["goat", "kids"].includes(sp) ? "goats" : "sheep";   // lamb, lambs and anything else: sheep
   S.sp = sp;
   const h = tabOf((location.hash || "").slice(1));
   S.tab = h || (!LINKED && tabOf(store.get("tab") || "")) || "week";
