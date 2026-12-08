@@ -668,6 +668,7 @@ details.method > :not(summary) { margin-top: 10px; }
   const SPECIES = [{ v: "goats", t: "Goats" }, { v: "sheep", t: "Sheep & lambs" }];
   const FIRST = "tn";             // listed first and opened first (Josh, 12/7/2026; Mississippi before)
   const FEW = 20;                 // under 20 head: a thin sample, as `ask` marks it
+  const END_MIN = 5;              // Latest prices leaves off weight groups at the light or heavy end under this many head
   const STALE_DAYS = 2;           // builds run every morning: two missed mornings show the banner
   // a ?state= or ?species= link opens that view on Latest prices, not on what this viewer last picked
   let LINKED = false;
@@ -683,7 +684,7 @@ details.method > :not(summary) { margin-top: 10px; }
     set(k, v) { try { localStorage.setItem("sgp." + k, v); } catch (e) { /* private window */ } }
   };
   const S = { sp: "goats", tab: "week", market: "state",
-              wcls: null, wgrade: "1", tcls: null, tgrade: "1", tsid: null, scls: null, sgrade: "1", ssid: null, hol: null, nat: "slaughter" };
+              wcls: null, wgrade: null, tcls: null, tgrade: null, tsid: null, scls: null, sgrade: null, ssid: null, hol: null, nat: "slaughter" };
   let D = null;                   // the state's file for the species on screen
   let LAMB = null, LAMB_ERR = false;
   const fewTag = () => el("span", { class: "few", text: "Few sales" });
@@ -746,7 +747,10 @@ details.method > :not(summary) { margin-top: 10px; }
     if (!classes.some(c => c.id === S[ck])) S[ck] = classes.length ? classes[0].id : null;
     seg(clsHost, classes.map(c => ({ v: c.id, t: c.t })), () => S[ck], v => S[ck] = v);
     const c = S[ck] && cls(S[ck]), gs = c && gradeOf(c) ? c.grades.filter(([g]) => have.some(sid => ser(sid).cls === c.id && ser(sid).grade === g)) : [];
-    if (gs.length && !gs.some(([g]) => g === S[gk])) S[gk] = gs[0][0];
+    // a selection not on offer here opens the one most of the state's head sold as over the past year (Josh, 12/7/2026:
+    // Kentucky sells about 4% of its kids as Selection 1), else the first
+    const main = c && (D.meta.main_grade || {})[c.id];
+    if (gs.length && !gs.some(([g]) => g === S[gk])) S[gk] = gs.some(([g]) => g === main) ? main : gs[0][0];
     seg(gradeHost, gs.length > 1 ? gs.map(([v, t]) => ({ v, t })) : [], () => S[gk], v => S[gk] = v);
     return have.filter(sid => ser(sid).cls === S[ck] && (!gs.length || ser(sid).grade === S[gk]));
   }
@@ -1083,8 +1087,13 @@ details.method > :not(summary) { margin-top: 10px; }
     const c = cls(S.wcls), weight = c.rows === "weight";
     let rows = r.rows.filter(x => sids.includes(x.id));
     if (!weight) rows = rows.filter(x => x.price != null);
-    else {          // weight groups with no sales at the light or heavy end are left off; a gap between sold groups stays
-      const i0 = rows.findIndex(x => x.price != null), i1 = rows.map(x => x.price != null).lastIndexOf(true);
+    let cut = 0;
+    if (weight) {   // weight groups at the light or heavy end with no sales, or under END_MIN head, are left off (Josh,
+                    // 12/7/2026); a gap or a thin group between sold groups stays, flagged
+      const sold = x => x.price != null, ok = x => sold(x) && x.head >= END_MIN;
+      let i0 = rows.findIndex(ok), i1 = rows.map(ok).lastIndexOf(true);
+      if (i0 < 0) { i0 = rows.findIndex(sold); i1 = rows.map(sold).lastIndexOf(true); }
+      cut = rows.filter((x, i) => sold(x) && (i < i0 || i > i1)).length;
       rows = i0 < 0 ? [] : rows.slice(i0, i1 + 1);
     }
     const now = isState() ? "Last 4 weeks" : `${day(r.sale)} sale`;
@@ -1116,6 +1125,7 @@ details.method > :not(summary) { margin-top: 10px; }
       ? `Prices pool every ${stName()} auction's sales of ${winText(r)}, averaged by head. "vs. 4 weeks before" compares with ` +
         `${span(...r.prior_window)}; "a year ago" with ${span(...r.ago_window)}, ${r.ago_window[1].slice(0, 4)}. Each change counts only the auctions that sold that line both times.`
       : `"vs. previous sale" compares with ${nameOf(mk)}'s sale of ${r.prior.length ? day(r.prior[0], true) : "–"}; "a year ago" with its sale of ${r.year_ago.length ? day(r.year_ago[0], true) : "–"} (none within three weeks of a year earlier shows a dash).`);
+    if (cut) notes.push(`${cut === 1 ? "A weight group" : `${cut} weight groups`} at the light or heavy end with fewer than ${END_MIN} head ${cut === 1 ? "is" : "are"} left off.`);
     notes.push("Tap or hover on a price for its range. Most sold is where the middle 80% of head sold, by each lot's average price (shown at 20 head or more); full range is the lowest to highest price reported.");
     if (D.meta.unit === "head") notes.push("Prices are per head; weights are the reporters' estimates at most by-the-head auctions.");
     $("#week-note").textContent = notes.join(" ");
@@ -1627,6 +1637,7 @@ details.method > :not(summary) { margin-top: 10px; }
     $("#market").replaceChildren(og1, og2);
     const saved = LINKED ? null : store.get(`market.${S.sp}.${st}`);
     S.market = saved && D.markets.some(m => m.id === saved) ? saved : "state";
+    S.wgrade = S.tgrade = S.sgrade = null;     // each state opens on its own main selection (classPick)
     $("#market").value = S.market;
     store.set("state", st); store.set("species", S.sp);
     writeAddr();
