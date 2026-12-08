@@ -336,6 +336,7 @@ main:focus { outline: none; }   /* the tip's ✕ moves focus to main */
 .tip .row { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .key { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; }
 .key.dash { border-top-style: dashed; }
+.key.dot { border-top-style: dotted; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--ink-2); margin: 0; padding: 0; list-style: none; }
 .legend li { display: flex; align-items: center; gap: 7px; }
 .k1 { border-color: var(--line-1); } .k2 { border-color: var(--line-2); } .k3 { border-color: var(--line-3); }
@@ -857,21 +858,30 @@ details.method > :not(summary) { margin-top: 10px; }
       svg.append(svgEl("path", { class: "axis", d: `M${x},${H - m.b} V${H - m.b + 4}` }));
       const tx = svgEl("text", { x, y: H - m.b + 18, "text-anchor": "middle" }); tx.textContent = t.t; svg.append(tx);
     }
-    const ends = []; let thin = 0;
+    // a break wider than cfg.gap but within cfg.bridge (a month or two with no sales; Josh, 12/7/2026) is crossed by a
+    // dotted line in the line's color, with no point and no price on it; a wider break stays open
+    const BR = cfg.bridge || 0, JOIN = Math.max(cfg.gap || 0, BR);
+    const bridged = (s, x) => { if (!BR) return false; const i = s.pts.findIndex(q => q.x > x);
+      if (i <= 0 || s.pts.some(q => q.x === x)) return false; const dx = s.pts[i].x - s.pts[i - 1].x; return dx > (cfg.gap || 0) && dx <= BR; };
+    const ends = []; let thin = 0, bridges = 0;
     [...cfg.series].reverse().forEach(s => {
       if (!s.pts.length) return;
-      let d = "", prev = null;
+      let d = "", dots = "", prev = null;
       for (const p of s.pts) {
         const brk = prev == null || (cfg.gap && p.x - prev.x > cfg.gap);
+        if (brk && prev != null && p.x - prev.x <= BR) {
+          dots += `M${X(prev.x).toFixed(1)},${Y(prev.y).toFixed(1)}L${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`; bridges++; }
         d += (brk ? "M" : "L") + X(p.x).toFixed(1) + "," + Y(p.y).toFixed(1);
         prev = p;
       }
+      if (dots) svg.append(svgEl("path", { d: dots, class: "s" + s.cls + " bridge", fill: "none", "stroke-width": Math.max(1.6, (s.width || 2) * 0.8),
+        "stroke-linecap": "round", "stroke-dasharray": "0.5 5" }));
       svg.append(svgEl("path", { d, class: "s" + s.cls, fill: "none", "stroke-width": s.width || 2,
         "stroke-linejoin": "round", "stroke-linecap": "round", ...(s.dash ? { "stroke-dasharray": s.dash } : {}) }));
       for (const p of s.pts) if (s.dots) svg.append(svgEl("circle", { cx: X(p.x), cy: Y(p.y), r: small ? 3 : 3.5, class: "f" + s.cls }));
       // a lone point between gaps would be invisible as a line: draw it as a dot
       s.pts.forEach((p, i) => { const a = s.pts[i - 1], b = s.pts[i + 1];
-        if (!s.dots && cfg.gap && (!a || p.x - a.x > cfg.gap) && (!b || b.x - p.x > cfg.gap))
+        if (!s.dots && cfg.gap && (!a || p.x - a.x > JOIN) && (!b || b.x - p.x > JOIN))
           svg.append(svgEl("circle", { cx: X(p.x), cy: Y(p.y), r: 2.6, class: "f" + s.cls })); });
       for (const p of s.pts) if (p.head != null && p.head < FEW) { svg.append(svgEl("circle", { cx: X(p.x), cy: Y(p.y), r: 5, class: "fewpt" })); thin++; }
       const last = s.pts[s.pts.length - 1];
@@ -921,12 +931,13 @@ details.method > :not(summary) { margin-top: 10px; }
     const showX = best => {
       const r = svg.getBoundingClientRect();
       cur = xs.indexOf(best);
-      const rows = cfg.series.map(s => ({ s, p: s.pts.find(p => p.x === best) })).filter(o => o.p);
+      const rows = cfg.series.map(s => ({ s, p: s.pts.find(p => p.x === best), none: bridged(s, best) })).filter(o => o.p || o.none);
       if (!rows.length) return;
       cross.setAttribute("d", `M${X(best)},${m.t} V${H - m.b}`); cross.setAttribute("visibility", "visible");
       tip.replaceChildren(el("b", { text: cfg.xlab(best) }), ...rows.map(({ s, p }) => el("div", { class: "row" }, [
-        el("span", { class: `key k${s.cls}${s.dash ? " dash" : ""}` }),
-        el("span", { text: `${s.name}: ${cfg.yfmt(p.y, true)}${p.head != null ? ` · ${fmtN(p.head)} head` : ""}${p.head != null && p.head < FEW ? " ⚠ few sales" : ""}` })])));
+        el("span", { class: `key k${s.cls}${p ? (s.dash ? " dash" : "") : " dot"}` }),
+        el("span", { text: p ? `${s.name}: ${cfg.yfmt(p.y, true)}${p.head != null ? ` · ${fmtN(p.head)} head` : ""}${p.head != null && p.head < FEW ? " ⚠ few sales" : ""}`
+          : `${s.name}: no sales` })])));
       tip.hidden = false;
       const tw = tip.offsetWidth, cx = X(best) * r.width / W;
       tip.style.left = Math.max(0, Math.min(r.width - tw, cx + 12 > r.width - tw ? cx - tw - 12 : cx + 12)) + "px";
@@ -942,9 +953,10 @@ details.method > :not(summary) { margin-top: 10px; }
     hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move);
     hit.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") leave(); });
     keyNav(svg, xs.length, () => cur, i => showX(xs[i]), leave);
-    const cell = (s, x) => { const p = s.pts.find(q => q.x === x); return p ? `${cfg.yfmt(p.y, true)}${p.head != null ? ` (${fmtN(p.head)} head${p.head < FEW ? ", few sales" : ""})` : ""}` : "–"; };
+    const cell = (s, x) => { const p = s.pts.find(q => q.x === x); return p ? `${cfg.yfmt(p.y, true)}${p.head != null ? ` (${fmtN(p.head)} head${p.head < FEW ? ", few sales" : ""})` : ""}` : bridged(s, x) ? "no sales" : "–"; };
     host.replaceChildren(svg, tip, srTable(cfg.aria || "Chart", [cfg.xname || "", ...cfg.series.map(s => s.name)],
       xs.map(x => [cfg.xlab(x), ...cfg.series.map(s => cell(s, x))])));
+    host.dataset.bridges = bridges;
     return thin;
   }
 
@@ -1198,6 +1210,9 @@ details.method > :not(summary) { margin-top: 10px; }
 
   // ---------- Price trend ----------
   // this year vs. last year vs. the 3 years before last, monthly on a Jan-Dec axis
+  // a month or two with no sales is crossed by a dotted line; three or more stay open (Josh, 12/7/2026). Points sit on
+  // the 15th, so one missing month puts them 59-62 days apart, two 89-92, three 120-123
+  const BRIDGE_DAYS = 100;
   function yearChart(pre, g, yr, aria, opts = {}) {
     const doy = s => { const [mm, dd] = s.slice(-5).split("-").map(Number); return Math.round((Date.UTC(yr, mm - 1, dd) - Date.UTC(yr, 0, 1)) / 864e5); };
     const P = arr => arr.map(p => ({ x: doy(p[0]), y: p[1], head: opts.noHead ? null : p[2] }));
@@ -1211,9 +1226,10 @@ details.method > :not(summary) { margin-top: 10px; }
     $(`#${pre}-legend`).replaceChildren(...series.map(s => el("li", {}, [el("span", { class: `key k${s.cls}${s.dash ? " dash" : ""}` }), el("span", { text: s.name })])));
     const weekly = !!opts.weekly;
     const thin = lineChart($(`#${pre}-chart`), { series, x: { min: 0, max: 365, ticks: window.innerWidth < 520 ? ticks.filter((_, i) => i % 2 === 0) : ticks, all: ticks },
-      gap: weekly ? 20 : 45, endLabels: true, callout: true, yfmt: (v, full) => full ? fmt$(v) : "$" + v,
+      gap: weekly ? 20 : 45, bridge: weekly ? 0 : BRIDGE_DAYS, endLabels: true, callout: true, yfmt: (v, full) => full ? fmt$(v) : "$" + v,
       xlab: x => { const d = new Date(Date.UTC(yr, 0, 1) + x * 864e5); return weekly ? `Week ending ${MON[d.getUTCMonth()]} ${d.getUTCDate()}` : MON_FULL[d.getUTCMonth()]; },
       xname: weekly ? "Week" : "Month", aria });
+    if (+$(`#${pre}-chart`).dataset.bridges) $(`#${pre}-legend`).append(el("li", {}, [el("span", { class: "key k3 dot" }), el("span", { text: "No sales that month" })]));
     if (thin) $(`#${pre}-legend`).append(fewLegend());
     const last = cur[cur.length - 1], parts = [];
     const when = x => { const d = new Date(Date.UTC(yr, 0, 1) + x * 864e5); return weekly ? `Week ending ${MON[d.getUTCMonth()]} ${d.getUTCDate()}` : MON_FULL[d.getUTCMonth()]; };
@@ -1248,7 +1264,8 @@ details.method > :not(summary) { margin-top: 10px; }
     } else $("#trend-season").replaceChildren();
     renderCurve();
     $("#trend-note").textContent = `Each point is a month's average, by head. Single auctions and most states sell too few head in a week for a weekly line. ` +
-      `The ${D.meta.base_years} average is drawn only for months all three years had sales. Circled points rest on fewer than ${FEW} head. ` +
+      `The ${D.meta.base_years} average is drawn only for months all three years had sales. ` +
+      `A dotted stretch crosses a month or two with no sales; longer breaks are left open. Circled points rest on fewer than ${FEW} head. ` +
       `A line is offered only when this year has prices in at least half its months so far and last year or the average has at least 6 months.`;
   }
   // price by weight, statewide: the last 4 weeks of sales vs. the same weeks a year earlier, by USDA's weight bands
