@@ -25,7 +25,7 @@
 <!-- The manifest for the species and state this visit opens (?species= and ?state= in the address, else the last ones used),
      written into the page before the browser reads it: an iPhone keeps the first manifest it finds, so a link swapped later
      is too late. An icon added from Tennessee sheep then opens Tennessee sheep. setState() keeps it in step for Android. -->
-<script>(() => { let sp = "goats", st = "ms"; try { const q = new URLSearchParams(location.search); sp = (q.get("species") || localStorage.getItem("sgp.species") || "goats").toLowerCase(); st = (q.get("state") || localStorage.getItem("sgp.state") || "ms").toLowerCase(); } catch (e) { /* the defaults */ } sp = ["sheep", "lamb", "lambs"].includes(sp) ? "sheep" : "goats"; if (!/^[a-z]{2}$/.test(st)) st = "ms"; const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest-" + sp + "-" + st + ".webmanifest"; document.head.appendChild(l); })();</script>
+<script>(() => { let sp = "goats", st = "tn"; try { const q = new URLSearchParams(location.search); sp = (q.get("species") || localStorage.getItem("sgp.species") || "goats").toLowerCase(); st = (q.get("state") || localStorage.getItem("sgp.state") || "tn").toLowerCase(); } catch (e) { /* the defaults */ } sp = ["sheep", "lamb", "lambs"].includes(sp) ? "sheep" : "goats"; if (!/^[a-z]{2}$/.test(st)) st = "tn"; const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest-" + sp + "-" + st + ".webmanifest"; document.head.appendChild(l); })();</script>
 <meta name="apple-mobile-web-app-title" content="Sheep &amp; Goat">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#5d1725" media="(prefers-color-scheme: light)">
@@ -478,7 +478,7 @@ details.method > :not(summary) { margin-top: 10px; }
 
 <nav class="tabs" aria-label="Questions">
   <div class="wrap" role="tablist" id="tablist">
-    <button class="tab" role="tab" id="t-week" aria-controls="p-week" data-tab="week">This week</button>
+    <button class="tab" role="tab" id="t-week" aria-controls="p-week" data-tab="week">Latest prices</button>
     <button class="tab" role="tab" id="t-trend" aria-controls="p-trend" data-tab="trend">Price trend</button>
     <button class="tab" role="tab" id="t-season" aria-controls="p-season" data-tab="season">Seasonal &amp; holidays</button>
     <button class="tab" role="tab" id="t-lamb" aria-controls="p-lamb" data-tab="lamb">National lamb</button>
@@ -502,8 +502,7 @@ details.method > :not(summary) { margin-top: 10px; }
     <ol id="a2hs-steps" hidden></ol>
   </aside>
   <section class="panel" id="p-week" role="tabpanel" aria-labelledby="t-week">
-    <h2 class="sr-only" id="week-h">Prices by week</h2>
-    <div class="controls" id="week-pick-row"><div class="seg" id="week-pick"></div></div>
+    <h2 class="sr-only" id="week-h">Latest prices</h2>
     <div class="controls"><div class="seg" id="week-class"></div><div class="seg" id="week-grade"></div></div>
     <div class="card tablewrap"><table id="week-table"></table></div>
     <div class="card facts" id="week-facts"></div>
@@ -617,9 +616,13 @@ details.method > :not(summary) { margin-top: 10px; }
           reported for that line. Lots the reporter describes (fancy, yearlings, pygmies and others) are left out.</li>
         <li id="foot-unit">Each state is shown the way most of its head sell: per hundredweight (cwt) or by the head. Prices are
           averaged by head.</li>
-        <li>"All auctions" combines every auction in the state that has reported a sale in the last four months. Each change
-          compares each auction with its own previous sale and with its own sale nearest a year earlier, counting only the
-          auctions that sold that line both times, so an auction missing from one side can't move it.</li>
+        <li>"All auctions" pools the last 4 weeks of sales at every auction in the state that has reported a sale in the last
+          four months; a week alone is too few head in most states. Each change compares those 4 weeks with the 4 weeks
+          before and with the same 4 weeks a year earlier, counting only the auctions that sold that line both times, so an
+          auction missing from one side can't move it. One auction picked alone shows its latest sale, compared with its
+          previous sale and its sale nearest a year earlier.</li>
+        <li>A state is listed when, in a typical 4 weeks over the past year, at least 5 of its price lines sell 20 head or
+          more. States that sell fewer goats or sheep at auction aren't shown.</li>
         <li>Likely reporting errors and reports USDA published twice for one sale are left out.</li>
       </ul>
     </details>
@@ -663,10 +666,10 @@ details.method > :not(summary) { margin-top: 10px; }
   const MON_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const SPECIES = [{ v: "goats", t: "Goats" }, { v: "sheep", t: "Sheep & lambs" }];
-  const FIRST = "ms";             // listed first and opened first, as on the cattle page
+  const FIRST = "tn";             // listed first and opened first (Josh, 12/7/2026; Mississippi before)
   const FEW = 20;                 // under 20 head: a thin sample, as `ask` marks it
   const STALE_DAYS = 2;           // builds run every morning: two missed mornings show the banner
-  // a ?state= or ?species= link opens that view on This week, not on what this viewer last picked
+  // a ?state= or ?species= link opens that view on Latest prices, not on what this viewer last picked
   let LINKED = false;
   try { const q = new URLSearchParams(location.search); LINKED = !!(q.get("state") || q.get("species")); } catch (e) { /* no query */ }
   // Opened from the Home Screen (HOME_SCREEN_STANDARD.md, 11/2026), the ?species= and ?state= in the address are the icon's
@@ -679,7 +682,7 @@ details.method > :not(summary) { margin-top: 10px; }
     get(k) { try { return localStorage.getItem("sgp." + k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem("sgp." + k, v); } catch (e) { /* private window */ } }
   };
-  const S = { sp: "goats", tab: "week", market: "state", week: "latest",
+  const S = { sp: "goats", tab: "week", market: "state",
               wcls: null, wgrade: "1", tcls: null, tgrade: "1", tsid: null, scls: null, sgrade: "1", ssid: null, hol: null, nat: "slaughter" };
   let D = null;                   // the state's file for the species on screen
   let LAMB = null, LAMB_ERR = false;
@@ -719,11 +722,13 @@ details.method > :not(summary) { margin-top: 10px; }
     return `${g}${g ? c.t.toLowerCase() : c.t}, ${s.label} lb`; };
   const gradeOf = c => c.grades ? c.grades : null;
 
-  // ---------- the This week tab's week (statewide only): the latest sale week or the one before ----------
-  const hasPrev = () => isState() && !!(D.prev && D.prev.state);
-  const prevWeek = () => S.week === "prev" && hasPrev();
-  const wk = () => prevWeek() ? D.prev.state.report : D.report[S.market];
-  const underWay = r => { const t = today(); return !!(r && r.week) && iso(r.week[0]) <= t && t <= iso(r.week[1]); };
+  // ---------- the Latest prices tab: the state's last 4 sale weeks (Josh, 12/7/2026: a week is too few head in most
+  // states), or one auction's latest sale ----------
+  const wk = () => D.report[S.market];
+  // the 4 weeks' last week still under way (its Sunday not past): the span ends at the latest sale, "so far"
+  const underWay = r => !!(r && r.window) && today() <= iso(r.window[1]);
+  const winText = r => `${span(r.window[0], underWay(r) ? D.meta.through : r.window[1])}${underWay(r) ? " so far" : ""}`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
   // ---------- small controls ----------
   const refocus = (host, t) => { const b = [...host.querySelectorAll("button")].find(x => x.textContent === t); if (b) b.focus(); };
@@ -984,15 +989,15 @@ details.method > :not(summary) { margin-top: 10px; }
     const r = wk(), mk = market(), y = D.receipts_ytd[S.market];
     const what = S.sp === "goats" ? "Goats" : "Sheep and lambs";
     const lead = isState()
-      ? `${what} sold, week of ${span(r.week[0], r.week[1])} (${r.reports} auction${r.reports === 1 ? "" : "s"} reported${underWay(r) ? " so far" : ""})`
+      ? `${what} sold in the last 4 weeks, ${winText(r)} (${plural(r.reports, "auction")}, ${plural(r.nsales, "sale")})`
       : `${what} sold at ${nameOf(mk)} on ${wday(r.sale)}`;
     const item = (n, label, big) => el("span", {}, [el("span", { class: "nw" }, [el("b", { class: big ? "big" : "", text: fmtN(n) }), " " + label])]);
     // the dots are their own spans so a phone can drop them and set the three counts side by side (the cattle page, 11/26/2026)
     const dot = () => el("span", { class: "sep", "aria-hidden": "true", text: " · " });
     const sameN = n => isState() && n < r.reports ? ` (${n} of these ${r.reports} auctions)` : "";
     $("#tally").replaceChildren(el("div", { class: "lead", text: lead }),
-      el("div", { class: "row" }, [item(r.receipts.week, `head ${isState() ? (underWay(r) ? "this week" : "that week") : "this sale"}`, true), dot(),
-        item(r.receipts.prior, (isState() ? "at each auction's previous sale" : "previous sale") + sameN(r.sold.prior)), dot(),
+      el("div", { class: "row" }, [item(r.receipts.week, `head ${isState() ? "in these 4 weeks" : "this sale"}`, true), dot(),
+        item(r.receipts.prior, (isState() ? "in the 4 weeks before" : "previous sale") + sameN(r.sold.prior)), dot(),
         item(r.receipts.year_ago, "a year ago" + sameN(r.sold.year_ago))]));
     const g = D.meta.generated || "", bt = new Date(g), okB = !isNaN(bt), ct = o => bt.toLocaleString("en-US", { timeZone: "America/Chicago", ...o });
     const hm = okB ? ct({ hour: "numeric", minute: "2-digit" }).replace(/\s?([AP])M$/, (_, x) => ` ${x.toLowerCase()}.m.`) : "";
@@ -1068,16 +1073,10 @@ details.method > :not(summary) { margin-top: 10px; }
   window.addEventListener("scroll", () => { if (RT_BTN && Math.abs(window.scrollY - RT_Y) > 40) closeRange(); }, { passive: true });
   window.addEventListener("resize", () => closeRange());
 
-  // ---------- This week ----------
+  // ---------- Latest prices ----------
   function renderWeek() {
     closeRange();
     const r = wk(), mk = market();
-    $("#week-pick-row").hidden = !hasPrev();
-    if (hasPrev()) {
-      const L = D.report.state, P = D.prev.state.report;
-      seg($("#week-pick"), [{ v: "latest", t: `Week of ${day(L.week[0])}${underWay(L) ? " (so far)" : ""}` },
-                            { v: "prev", t: `Week of ${day(P.week[0])}` }], () => S.week, v => S.week = v);
-    }
     // the rows this view has: a weight class lists its weight groups; an item class its lines that sold either time
     const have = r.rows.filter(x => ser(x.id)).map(x => x.id);
     const sids = classPick($("#week-class"), $("#week-grade"), have, "wcls", "wgrade");
@@ -1088,7 +1087,7 @@ details.method > :not(summary) { margin-top: 10px; }
       const i0 = rows.findIndex(x => x.price != null), i1 = rows.map(x => x.price != null).lastIndexOf(true);
       rows = i0 < 0 ? [] : rows.slice(i0, i1 + 1);
     }
-    const now = isState() ? (underWay(r) ? "This week so far" : `Week of ${day(r.week[0])}`) : `${day(r.sale)} sale`;
+    const now = isState() ? "Last 4 weeks" : `${day(r.sale)} sale`;
     const anyThin = rows.some(x => (x.head > 0 && x.head < FEW) || [x.chg_head, x.chg_yr_head].some(h => h && x.price != null && Math.min(...h) < FEW));
     const g = weight && S.wgrade && c.grades ? `, Selection ${S.wgrade}` : "";
     const lambs = ["hair", "wool"].includes(c.id) ? ", Choice and Prime plus Choice" : "";
@@ -1104,17 +1103,18 @@ details.method > :not(summary) { margin-top: 10px; }
         el("td", { class: "wtcol sm-hide", text: x.wt ? `${x.wt}` : "–" }),
         changeCell(x.chg, null, x.chg_head), changeCell(x.chg_yr, x.pct_yr, x.chg_yr_head), head]);
     });
-    const vs = isState() ? "vs. previous sale" : "vs. previous sale";
+    const vs = isState() ? "vs. 4 weeks before" : "vs. previous sale";
     $("#week-table").replaceChildren(
       el("caption", {}, [document.createTextNode(`${c.t}${g}${lambs}, ${perUnit()}`),
         anyThin ? el("p", { class: "legend-few", text: "⚠ Under 20 head: one or two lots can swing the price. A gray change compares with a sale of under 20 head." }) : null]),
       el("thead", {}, el("tr", {}, [el("th", { text: weight ? "Weight (lb)" : "Class" }), el("th", { text: now }), el("th", { class: "sm-hide", text: "Avg. lb" }),
         el("th", { text: vs }), el("th", { text: "vs. a year ago" }), el("th", { class: "headcol", text: "Head" })])),
-      el("tbody", {}, trs.length ? trs : el("tr", {}, el("td", { colspan: "6", class: "none", text: isState() ? `No ${c.t.toLowerCase()} sold ${underWay(r) ? "this week" : "that week"}.` : `No ${c.t.toLowerCase()} at this sale.` }))));
+      el("tbody", {}, trs.length ? trs : el("tr", {}, el("td", { colspan: "6", class: "none", text: isState() ? `No ${c.t.toLowerCase()} sold in these 4 weeks.` : `No ${c.t.toLowerCase()} at this sale.` }))));
     renderFacts(r);
     const notes = [];
     notes.push(isState()
-      ? `Each change compares each auction with its own previous sale and with its own sale nearest a year earlier, counting only the auctions that sold that line both times.`
+      ? `Prices pool every ${stName()} auction's sales of ${winText(r)}, averaged by head. "vs. 4 weeks before" compares with ` +
+        `${span(...r.prior_window)}; "a year ago" with ${span(...r.ago_window)}, ${r.ago_window[1].slice(0, 4)}. Each change counts only the auctions that sold that line both times.`
       : `"vs. previous sale" compares with ${nameOf(mk)}'s sale of ${r.prior.length ? day(r.prior[0], true) : "–"}; "a year ago" with its sale of ${r.year_ago.length ? day(r.year_ago[0], true) : "–"} (none within three weeks of a year earlier shows a dash).`);
     notes.push("Tap or hover on a price for its range. Most sold is where the middle 80% of head sold, by each lot's average price (shown at 20 head or more); full range is the lowest to highest price reported.");
     if (D.meta.unit === "head") notes.push("Prices are per head; weights are the reporters' estimates at most by-the-head auctions.");
@@ -1126,7 +1126,7 @@ details.method > :not(summary) { margin-top: 10px; }
     const items = [];
     const add = (k, v, sub) => items.push(el("div", {}, [el("dt", { text: k }), el("dd", {}, [document.createTextNode(v), sub ? el("small", { text: sub }) : null])]));
     const what = S.sp === "goats" ? "Goats sold" : "Sheep and lambs sold";
-    add(what, `${fmtN(r.receipts.week)} head`, isState() ? `${r.reports} auction${r.reports === 1 ? "" : "s"} reported` : `Sold on ${day(r.sale, true)}`);
+    add(what, `${fmtN(r.receipts.week)} head`, isState() ? `${plural(r.reports, "auction")}, ${plural(r.nsales, "sale")}` : `Sold on ${day(r.sale, true)}`);
     if (y && y.ytd != null) add(`Sold so far in ${yr}`, `${fmtN(y.ytd)} head`,
       ytdP != null ? `${Math.abs(ytdP).toFixed(1)}% ${ytdP >= 0 ? "more" : "fewer"} than last year, same sale weeks` : "");
     if (isState()) {
@@ -1136,7 +1136,7 @@ details.method > :not(summary) { margin-top: 10px; }
     add("Priced", D.meta.unit === "head" ? "By the head" : "Per hundredweight (cwt)", D.meta.unit === "head" ? "most head in this state sell by the head" : "");
     const why = el("a", { href: "#about", text: "More on these numbers" });
     why.addEventListener("click", e => { e.preventDefault(); $("#foot-how").open = true; $("#foot-how").scrollIntoView({ behavior: "smooth", block: "start" }); });
-    $("#week-facts").replaceChildren(el("h3", { text: isState() ? `About ${stName()} sales, week of ${day(r.week[0])}` : `About this sale at ${nameOf(market())}` }),
+    $("#week-facts").replaceChildren(el("h3", { text: isState() ? `About ${stName()} sales, ${winText(r)}` : `About this sale at ${nameOf(market())}` }),
       el("dl", {}, items), el("p", { class: "gmix" }, [document.createTextNode("Prices are from the head USDA's reporters priced. "), why]));
   }
 
@@ -1175,7 +1175,7 @@ details.method > :not(summary) { margin-top: 10px; }
     if (!have.length) { for (const h of ["#trend-class", "#trend-grade", "#trend-series"]) $(h).replaceChildren();
       $("#trend-sub").textContent = ""; noChart("trend", `No sales this year at ${isState() ? `${stName()} auctions` : nameOf(mk)}.`); renderCurve(); return; }
     const sids = classPick($("#trend-class"), $("#trend-grade"), have, "tcls", "tgrade");
-    if (!sids.includes(S.tsid)) {        // keep the weight picked on This week where it carries over
+    if (!sids.includes(S.tsid)) {        // keep the weight picked on Latest prices where it carries over
       const want = S.tsid && ser(S.tsid) ? ser(S.tsid).label : null;
       S.tsid = sids.find(s => ser(s).label === want) || sids.reduce((b, s) => (Y.series[s].cur.reduce((t, p) => t + (p[2] || 0), 0) > Y.series[b].cur.reduce((t, p) => t + (p[2] || 0), 0) ? s : b), sids[0]);
     }
@@ -1628,7 +1628,6 @@ details.method > :not(summary) { margin-top: 10px; }
     const saved = LINKED ? null : store.get(`market.${S.sp}.${st}`);
     S.market = saved && D.markets.some(m => m.id === saved) ? saved : "state";
     $("#market").value = S.market;
-    S.week = "latest";
     store.set("state", st); store.set("species", S.sp);
     writeAddr();
   }
