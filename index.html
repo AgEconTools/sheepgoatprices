@@ -168,7 +168,7 @@ main { padding-block: 26px 40px; }
 /* the Disclaimer link focuses the section so the next Tab starts there; it is a place, not a control, and iPhone Safari
    drew the focus ring around the whole section (Live Cattle's fix, cross-dashboard review 11/26/2026) */
 #disclaimer:focus { outline: none; }
-#disclaimer, #week-facts, #foot-how, #curve-card { scroll-margin-top: calc(var(--tabs-h, 60px) + env(safe-area-inset-top, 0px) + 12px); }
+#disclaimer, #week-facts, #foot-how, #foot-terms, #curve-card { scroll-margin-top: calc(var(--tabs-h, 60px) + env(safe-area-inset-top, 0px) + 12px); }
 h2 { font: 700 clamp(22px, 3.4vw, 28px)/1.2 var(--display); margin: 0; text-wrap: balance; }
 h3.card-h { margin: 0; font: 700 17px/1.3 var(--body); }
 .sub { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; max-width: 68ch; }
@@ -344,6 +344,10 @@ main:focus { outline: none; }   /* the tip's ✕ moves focus to main */
                 font-weight: 600; font-size: 14px; color: var(--ink-2); cursor: pointer; font-variant-numeric: tabular-nums; }
 .chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 .linkish { border: 0; background: none; padding: 0; color: var(--ink-2); text-decoration: underline; cursor: pointer; font-size: 13px; }
+.controls .what { align-self: center; font-size: 14px; }   /* "What's this?" beside the class and selection switches */
+#foot-terms dt { font-weight: 600; color: var(--ink); margin-top: 8px; }
+#foot-terms dd { margin: 2px 0 0; }
+#foot-terms dl { margin: 0; max-width: 78ch; }
 
 footer { border-top: 1px solid var(--rule); }
 footer .wrap { padding-block: 26px 40px; display: grid; gap: 10px; color: var(--ink-2); font-size: 14px; }
@@ -503,7 +507,7 @@ details.method > :not(summary) { margin-top: 10px; }
   </aside>
   <section class="panel" id="p-week" role="tabpanel" aria-labelledby="t-week">
     <h2 class="sr-only" id="week-h">Latest prices</h2>
-    <div class="controls"><div class="seg" id="week-class"></div><div class="seg" id="week-grade"></div></div>
+    <div class="controls"><div class="seg" id="week-class"></div><div class="seg" id="week-grade"></div><button type="button" class="linkish what" aria-controls="foot-terms">What's this?</button></div>
     <div class="card tablewrap"><table id="week-table"></table></div>
     <div class="card facts" id="week-facts"></div>
     <details class="method"><summary>How this is calculated</summary><p class="note" id="week-note"></p></details>
@@ -514,7 +518,7 @@ details.method > :not(summary) { margin-top: 10px; }
       <h2>How do prices this year compare?</h2>
       <p class="sub" id="trend-sub"></p>
     </div>
-    <div class="controls"><div class="seg" id="trend-class"></div><div class="seg" id="trend-grade"></div></div>
+    <div class="controls"><div class="seg" id="trend-class"></div><div class="seg" id="trend-grade"></div><button type="button" class="linkish what" aria-controls="foot-terms">What's this?</button></div>
     <div class="chips" id="trend-series" aria-label="Weight group"></div>
     <div class="card stack">
       <p style="margin:0;font-weight:600" id="trend-summary"></p>
@@ -538,7 +542,7 @@ details.method > :not(summary) { margin-top: 10px; }
       <h2>Seasonal trend <span class="chip-scope">Statewide</span></h2>
       <p class="sub" id="season-sub"></p>
     </div>
-    <div class="controls"><div class="seg" id="season-class"></div><div class="seg" id="season-grade"></div></div>
+    <div class="controls"><div class="seg" id="season-class"></div><div class="seg" id="season-grade"></div><button type="button" class="linkish what" aria-controls="foot-terms">What's this?</button></div>
     <div class="chips" id="season-series" aria-label="Weight group"></div>
     <div class="card stack">
       <p style="margin:0;font-weight:600" id="season-summary"></p>
@@ -609,6 +613,48 @@ details.method > :not(summary) { margin-top: 10px; }
     </section>
     <h2>About these numbers</h2>
     <p id="foot-src">Prices come from USDA Agricultural Marketing Service livestock auction reports.</p>
+    <!-- "What's this?" beside the class and selection switches opens this box (Josh, 12/7/2026); closed until then. Goat
+         terms from USDA Market News's slaughter goat grading (Training Manual for USDA Standards for Grading Slaughter
+         Animals, 2002: "There are no official goat grade standards"); weights from this page's data, 12 months to 12/2026 -->
+    <details class="method" id="foot-terms"><summary>What the classes and grades mean</summary>
+      <div data-sp="goats">
+        <dl>
+          <dt>Slaughter kids and feeder kids</dt>
+          <dd>Both are kids: goats under 9 months old, male or female. USDA's reporters list them by what they sell for.
+            Slaughter kids are ready to be processed; most weigh 40 to 80 lb. Feeder kids are bought to grow out on pasture
+            or feed before slaughter; they are usually lighter or thinner, nearly all under 70 lb and many under 40 lb.</dd>
+          <dt>Selection 1, 2 and 3</dt>
+          <dd>USDA Market News grades goats on muscling (meat-type conformation), not on fat. There is no official federal
+            goat grade; these are the grades USDA's reporters use.</dd>
+          <dd><b>Selection 1:</b> superior meat type. Thickly muscled throughout, with a bulging leg, a full, rounded back
+            and a moderately thick shoulder.</dd>
+          <dd><b>Selection 2:</b> average meat type. Moderately muscled, with a slightly thick leg, a flatter back and a
+            shoulder that is slightly thick to slightly thin.</dd>
+          <dd><b>Selection 3:</b> inferior meat type. Narrow, angular legs, back and shoulders. Few sell as Selection 3, so
+            this page shows Selections 1 and 2.</dd>
+          <dd>At the same sale and weight, Selection 2 kids usually bring about 10 to 20% less than Selection 1, so the page
+            keeps them apart. Each state opens on the selection most of its kids sell as.</dd>
+          <dt>Nannies and bucks</dt>
+          <dd>Nannies (does) are mature females, over 16 months old or already bred. Bucks (billies) are males that haven't
+            been castrated, over 12 months old. Wethers are castrated males.</dd>
+        </dl>
+      </div>
+      <div data-sp="sheep">
+        <dl>
+          <dt>Slaughter lambs and feeder lambs</dt>
+          <dd>Slaughter lambs are finished and sold to be processed. Feeder lambs are bought to be fed to heavier weights
+            first.</dd>
+          <dt>Hair lambs and wooled and shorn lambs</dt>
+          <dd>Hair lambs are from hair breeds such as Katahdin, Dorper and St. Croix, which shed instead of growing a fleece.
+            Wooled lambs carry a fleece; shorn lambs have been sheared. They sell as separate lines.</dd>
+          <dt>Choice and Prime</dt>
+          <dd>USDA quality grades for slaughter lambs, from Prime (the best muscled and finished) through Choice, Good and
+            Utility. Some auctions grade most lambs "Choice and Prime" and others mostly "Choice", so this page counts both.</dd>
+          <dt>Ewes: Good and Utility</dt>
+          <dd>Slaughter ewes are graded the same way: Good ewes carry more flesh, Utility ewes are thinner and yield less meat.</dd>
+        </dl>
+      </div>
+    </details>
     <details class="method" id="foot-how"><summary>How these numbers are calculated</summary>
       <ul>
         <li>Goats are Selection 1 or Selection 2, as picked. Slaughter lambs are Choice and Prime plus Choice: some auctions
@@ -1183,7 +1229,7 @@ details.method > :not(summary) { margin-top: 10px; }
   function renderTrend() {
     const Y = D.years[S.market], mk = market(), have = Object.keys(Y.series).filter(ser);
     if (!have.length) { for (const h of ["#trend-class", "#trend-grade", "#trend-series"]) $(h).replaceChildren();
-      $("#trend-sub").textContent = ""; noChart("trend", `No sales this year at ${isState() ? `${stName()} auctions` : nameOf(mk)}.`); renderCurve(); return; }
+      $("#trend-sub").textContent = ""; noChart("trend", `Too few sales this year at ${isState() ? `${stName()} auctions` : nameOf(mk)} for a monthly price chart.`); renderCurve(); return; }
     const sids = classPick($("#trend-class"), $("#trend-grade"), have, "tcls", "tgrade");
     if (!sids.includes(S.tsid)) {        // keep the weight picked on Latest prices where it carries over
       const want = S.tsid && ser(S.tsid) ? ser(S.tsid).label : null;
@@ -1202,7 +1248,8 @@ details.method > :not(summary) { margin-top: 10px; }
     } else $("#trend-season").replaceChildren();
     renderCurve();
     $("#trend-note").textContent = `Each point is a month's average, by head. Single auctions and most states sell too few head in a week for a weekly line. ` +
-      `The ${D.meta.base_years} average is drawn only for months all three years had sales. Circled points rest on fewer than ${FEW} head.`;
+      `The ${D.meta.base_years} average is drawn only for months all three years had sales. Circled points rest on fewer than ${FEW} head. ` +
+      `A line is offered only when this year has prices in at least half its months so far and last year or the average has at least 6 months.`;
   }
   // price by weight, statewide: the last 4 weeks of sales vs. the same weeks a year earlier, by USDA's weight bands
   function renderCurve() {
@@ -1567,6 +1614,7 @@ details.method > :not(summary) { margin-top: 10px; }
     renderHead();
     seg($("#species"), SPECIES, () => S.sp, v => { if (v !== S.sp) setSpecies(v); });
     $("#t-lamb").hidden = S.sp !== "sheep";
+    for (const x of document.querySelectorAll("#foot-terms [data-sp]")) x.hidden = x.dataset.sp !== S.sp;   // this species' terms
     if (S.sp !== "sheep" && S.tab === "lamb") S.tab = "week";
     for (const b of document.querySelectorAll(".tab")) {
       const on = b.dataset.tab === S.tab;
@@ -1609,6 +1657,12 @@ details.method > :not(summary) { margin-top: 10px; }
   // the masthead's Disclaimer link scrolls and moves focus without touching the address: following the href put
   // "#disclaimer" in it, added a Back step that went nowhere and left focus at the top (the cattle and drought pages'
   // fix, 11/26/2026). It also opens the full text. A typed ".../#disclaimer" address still opens as before.
+  // "What's this?": opens the box of terms at the bottom, scrolls to it and moves focus there, as the Disclaimer link
+  for (const b of document.querySelectorAll(".what")) b.addEventListener("click", () => {
+    const t = $("#foot-terms"); t.open = true;
+    t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    const sm = t.querySelector("summary"); sm.focus({ preventScroll: true });
+  });
   $("#to-disc").addEventListener("click", e => {
     const t = $("#disclaimer"); e.preventDefault();
     $("#disc-full").open = true;
