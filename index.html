@@ -146,6 +146,7 @@ h1 { font: 700 clamp(28px, 5vw, 40px)/1.08 var(--display); margin: 0; text-wrap:
 .tally .row b { font-size: 17px; color: var(--ink); }
 .tally .row b.big { color: var(--accent); font-size: 19px; }
 .tally .row .nw { white-space: nowrap; }
+.tally .oldrep { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
 :root[data-theme="dark"] .tally .row b.big { color: var(--line-1); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tally .row b.big { color: var(--line-1); } }
 
@@ -558,7 +559,7 @@ details.method > :not(summary) { margin-top: 10px; }
     <div class="card stack">
       <h3 class="card-h">Coming up</h3>
       <ul class="next" id="hol-next"></ul>
-      <p class="note" style="margin:0">Islamic holiday dates follow the Umm al-Qura calendar; U.S. observance can be a day later.</p>
+      <p class="note" style="margin:0">Islamic holiday dates follow the Umm al-Qura calendar; U.S. observance can be a day later. Passover begins at sundown the evening before.</p>
     </div>
     <details class="method"><summary>How this is calculated</summary>
       <p class="note">Seasonal trend: each bar shows how far that month's price usually runs above or below the average of the 12
@@ -567,7 +568,10 @@ details.method > :not(summary) { margin-top: 10px; }
         show the lowest and highest year. A pattern is shown only where every month had sales in at least 3 of the 5 years.</p>
       <p class="note">Holidays: each sale's price as a share of its own auction's average over the 12 months around it, averaged
         over the sales in each window for each year's holiday, then over the years. The figure includes the usual season (Easter
-        always falls in spring), so it shows what prices did around the holiday, not what the holiday alone added. Eid al-Fitr
+        always falls in spring), so it shows what prices did around the holiday, not what the holiday alone added. Western and
+        Orthodox Easter are counted separately, each on its own date (Orthodox Easter from the Julian calendar, the same day as
+        Western Easter in some years and up to five weeks later in others); Passover is shown from its first day where at
+        least 3 years had sales around it, and it often falls within a week or two of Easter. Eid al-Fitr
         and Eid al-Adha come about 11 days earlier each year, so their years fall in different seasons. The range is the lowest
         and highest year. A window needs sales in at least 3 years; USDA's reports go back to 2019, and the most recent months
         aren't counted until a year of sales surrounds them.</p>
@@ -716,6 +720,8 @@ details.method > :not(summary) { margin-top: 10px; }
   const FIRST = "tn";             // listed first and opened first (Josh, 12/7/2026; Mississippi before)
   const FEW = 20;                 // under 20 head: a thin sample, as `ask` marks it
   const END_MIN = 5;              // Latest prices leaves off weight groups at the light or heavy end under this many head
+  const TOO_FEW = 5;              // one auction's sale: a row under this many head shows "Too few priced", no price or change (review, 12/8/2026)
+  const OLD_REPORT = 10;          // the latest sale this many days or more before the build: a line under the head counts (review, 12/8/2026)
   const STALE_DAYS = 2;           // builds run every morning: two missed mornings show the banner
   // a ?state= or ?species= link opens that view on Latest prices, not on what this viewer last picked
   let LINKED = false;
@@ -740,7 +746,7 @@ details.method > :not(summary) { margin-top: 10px; }
   // ---------- formatting ----------
   const fmt$ = (v, cents = true) => v == null ? "–" : (v < 0 ? "−" : "") +
     "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
-  const pctS = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%";
+  const pctS = v => { const x = +v.toFixed(1); return (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(1) + "%"; };
   const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
   const fmtN = v => v == null ? "–" : v.toLocaleString("en-US");
   const iso = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -777,6 +783,9 @@ details.method > :not(summary) { margin-top: 10px; }
   const underWay = r => !!(r && r.window) && today() <= iso(r.window[1]);
   const winText = r => `${span(r.window[0], underWay(r) ? D.meta.through : r.window[1])}${underWay(r) ? " so far" : ""}`;
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  // the build's date in Central time, "YYYY-MM-DD" (or "")
+  const builtDay = () => { const bt = new Date(D.meta.generated || ""); return isNaN(bt) ? "" : bt.toLocaleDateString("en-CA", { timeZone: "America/Chicago" }); };
+  const daysBetween = (a, b) => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 864e5);
 
   // ---------- small controls ----------
   const refocus = (host, t) => { const b = [...host.querySelectorAll("button")].find(x => x.textContent === t); if (b) b.focus(); };
@@ -1006,7 +1015,7 @@ details.method > :not(summary) { margin-top: 10px; }
     const box = kbox(svg);
     keyNav(svg, rows.length, () => cur, i => { cur = i; shows[i](); box.at(m.l + i * bw + 1, m.t, bw - 2, H - m.t - m.b); },
       () => { tip.hidden = true; box.off(); });
-    const sg = v => `${v >= 100 ? "+" : "−"}${Math.abs(v - 100).toFixed(1)}%`;
+    const sg = v => { const x = +(v - 100).toFixed(1); return x === 0 ? "0.0%" : `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(1)}%`; };
     host.replaceChildren(svg, tip, srTable(label, ["Month", "vs. a typical month", "Range across years"],
       rows.map((r, i) => [MON_FULL[i], sg(r.index), `${rg(r.low)} to ${rg(r.high)}`])));
   }
@@ -1061,6 +1070,11 @@ details.method > :not(summary) { margin-top: 10px; }
       el("div", { class: "row" }, [item(r.receipts.week, `head ${isState() ? "in these 4 weeks" : "this sale"}`, true), dot(),
         item(r.receipts.prior, (isState() ? "in the 4 weeks before" : "previous sale") + sameN(r.sold.prior)), dot(),
         item(r.receipts.year_ago, "a year ago" + sameN(r.sold.year_ago))]));
+    // the latest sale for this state or auction well before the build (a report USDA hasn't posted, or a monthly sale)
+    const lastSale = isState() ? D.meta.through : mk.last, bd = builtDay();
+    const old = lastSale && /^\d{4}-\d\d-\d\d$/.test(bd) ? daysBetween(lastSale, bd) : 0;
+    if (old > OLD_REPORT) $("#tally").append(el("p", { class: "oldrep", role: "status",
+      text: `Latest report is ${old} days old; USDA may not have posted a newer sale.` }));
     const g = D.meta.generated || "", bt = new Date(g), okB = !isNaN(bt), ct = o => bt.toLocaleString("en-US", { timeZone: "America/Chicago", ...o });
     const hm = okB ? ct({ hour: "numeric", minute: "2-digit" }).replace(/\s?([AP])M$/, (_, x) => ` ${x.toLowerCase()}.m.`) : "";
     const bday = okB ? bt.toLocaleDateString("en-CA", { timeZone: "America/Chicago" }) : g.slice(0, 10);
@@ -1155,16 +1169,20 @@ details.method > :not(summary) { margin-top: 10px; }
       rows = i0 < 0 ? [] : rows.slice(i0, i1 + 1);
     }
     const now = isState() ? "Last 4 weeks" : `${day(r.sale)} sale`;
-    const anyThin = rows.some(x => (x.head > 0 && x.head < FEW) || [x.chg_head, x.chg_yr_head].some(h => h && x.price != null && Math.min(...h) < FEW));
+    // one auction's sale: a row of under TOO_FEW head shows no price or change; the under-20 flag is for 5-19 head
+    const tooFew = x => !isState() && x.price != null && x.head > 0 && x.head < TOO_FEW;
+    const anyThin = rows.some(x => !tooFew(x) && ((x.head > 0 && x.head < FEW) || [x.chg_head, x.chg_yr_head].some(h => h && x.price != null && Math.min(...h) < FEW)));
     const g = weight && S.wgrade && c.grades ? `, Selection ${S.wgrade}` : "";
     const lambs = ["hair", "wool"].includes(c.id) ? ", Choice and Prime plus Choice" : "";
     const title = r => weight ? `${r.price != null ? "" : ""}${ser(r.id).label} lb ${g ? `Selection ${S.wgrade} ` : ""}${c.t.toLowerCase()}` : serName(r.id);
     const trs = rows.map(x => {
-      const few = x.head > 0 && x.head < FEW;
+      const few = x.head > 0 && x.head < FEW && !tooFew(x);
       const first = el("td", {}, [document.createTextNode(weight ? ser(x.id).label : ser(x.id).label.replace(/, Sel\. /, ", Sel. ")),
         el("span", { class: "headsm" + (few ? " fewhead" : ""), text: `${fmtN(x.head)} head${few ? " ⚠" : ""}` })]);
       const head = el("td", { class: "headcol" + (few ? " fewhead" : ""), text: fmtN(x.head) + (few ? " ⚠" : "") });
       if (x.price == null) return el("tr", {}, [first, el("td", { class: "none", style: "text-align:left", text: "No sales", colspan: "4" }), el("td", { class: "headcol", text: "0" })]);
+      if (tooFew(x)) return el("tr", { class: "toofew" }, [first, el("td", { class: "none", text: `Too few priced (${x.head} head)` }),
+        el("td", { class: "wtcol sm-hide", text: "" }), el("td", { text: "" }), el("td", { text: "" }), el("td", { class: "headcol", text: fmtN(x.head) })]);
       return el("tr", { class: few ? "thin" : "" }, [first,
         el("td", { class: "price" + (x.head <= 2 ? " tiny" : "") }, x.range ? priceButton(x, title(x)) : fmt$(x.price)),
         el("td", { class: "wtcol sm-hide", text: x.wt ? `${x.wt}` : "–" }),
@@ -1184,6 +1202,7 @@ details.method > :not(summary) { margin-top: 10px; }
         `${span(...r.prior_window)}; "a year ago" with ${span(...r.ago_window)}, ${r.ago_window[1].slice(0, 4)}. Each change counts only the auctions that sold that line both times.`
       : `"vs. previous sale" compares with ${nameOf(mk)}'s sale of ${r.prior.length ? day(r.prior[0], true) : "–"}; "a year ago" with its sale of ${r.year_ago.length ? day(r.year_ago[0], true) : "–"} (none within three weeks of a year earlier shows a dash).`);
     if (cut) notes.push(`${cut === 1 ? "A weight group" : `${cut} weight groups`} at the light or heavy end with fewer than ${END_MIN} head ${cut === 1 ? "is" : "are"} left off.`);
+    if (rows.some(tooFew)) notes.push(`At a single sale, a line of fewer than ${TOO_FEW} head shows "Too few priced" instead of a price or change.`);
     notes.push("Tap or hover on a price for its range. Most sold is where the middle 80% of head sold, by each lot's average price (shown at 20 head or more); full range is the lowest to highest price reported.");
     if (D.meta.unit === "head") notes.push("Prices are per head; weights are the reporters' estimates at most by-the-head auctions.");
     $("#week-note").textContent = notes.join(" ");
@@ -1204,8 +1223,10 @@ details.method > :not(summary) { margin-top: 10px; }
     add("Priced", D.meta.unit === "head" ? "By the head" : "Per hundredweight (cwt)", D.meta.unit === "head" ? "most head in this state sell by the head" : "");
     const why = el("a", { href: "#about", text: "More on these numbers" });
     why.addEventListener("click", e => { e.preventDefault(); $("#foot-how").open = true; $("#foot-how").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    const only = D.meta.state_auctions === 1 && D.markets.length === 2
+      ? el("p", { class: "gmix", text: `${nameOf(D.markets[1])} is the only ${stName()} auction USDA reports for sheep and goats.` }) : null;
     $("#week-facts").replaceChildren(el("h3", { text: isState() ? `About ${stName()} sales, ${winText(r)}` : `About this sale at ${nameOf(market())}` }),
-      el("dl", {}, items), el("p", { class: "gmix" }, [document.createTextNode("Prices are from the head USDA's reporters priced. "), why]));
+      el("dl", {}, items), ...(only ? [only] : []), el("p", { class: "gmix" }, [document.createTextNode("Prices are from the head USDA's reporters priced. "), why]));
   }
 
   // ---------- Price trend ----------
@@ -1213,12 +1234,16 @@ details.method > :not(summary) { margin-top: 10px; }
   // a month or two with no sales is crossed by a dotted line; three or more stay open (Josh, 12/7/2026). Points sit on
   // the 15th, so one missing month puts them 59-62 days apart, two 89-92, three 120-123
   const BRIDGE_DAYS = 100;
+  // a National lamb week: its number in the year (the nth Friday) and this year's Friday of that number
+  const weekLab = d => `Week ${Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / (7 * 864e5)) + 1}, ending ${MON[d.getUTCMonth()]} ${d.getUTCDate()}`;
   function yearChart(pre, g, yr, aria, opts = {}) {
     const doy = s => { const [mm, dd] = s.slice(-5).split("-").map(Number); return Math.round((Date.UTC(yr, mm - 1, dd) - Date.UTC(yr, 0, 1)) / 864e5); };
     const P = arr => arr.map(p => ({ x: doy(p[0]), y: p[1], head: opts.noHead ? null : p[2] }));
     const cur = P(g.cur), ago = P(g.ago), avg = P(g.avg).map(p => ({ ...p, head: null }));
     const ticks = MON3.map((t, i) => ({ v: Math.round((Date.UTC(yr, i, 1) - Date.UTC(yr, 0, 1)) / 864e5), t }));
     const narrow = $(`#${pre}-chart`).clientWidth < 520, base = opts.base;
+    // this year's last month still under way at the build (opts.partial: its month, 1-12) reads "<Month> so far"
+    const mname = x => { const d = new Date(Date.UTC(yr, 0, 1) + x * 864e5); return MON_FULL[d.getUTCMonth()] + (opts.partial === d.getUTCMonth() + 1 ? " so far" : ""); };
     const lastX = cur.length ? cur[cur.length - 1].x : null;
     const series = [{ cls: 1, pts: cur, name: String(yr), end: String(yr), dot: true, width: 2.6 },
       { cls: 3, pts: ago, name: String(yr - 1), end: String(yr - 1), width: 1.8, labelAt: lastX },
@@ -1227,12 +1252,12 @@ details.method > :not(summary) { margin-top: 10px; }
     const weekly = !!opts.weekly;
     const thin = lineChart($(`#${pre}-chart`), { series, x: { min: 0, max: 365, ticks: window.innerWidth < 520 ? ticks.filter((_, i) => i % 2 === 0) : ticks, all: ticks },
       gap: weekly ? 20 : 45, bridge: weekly ? 0 : BRIDGE_DAYS, endLabels: true, callout: true, yfmt: (v, full) => full ? fmt$(v) : "$" + v,
-      xlab: x => { const d = new Date(Date.UTC(yr, 0, 1) + x * 864e5); return weekly ? `Week ending ${MON[d.getUTCMonth()]} ${d.getUTCDate()}` : MON_FULL[d.getUTCMonth()]; },
+      xlab: x => { const d = new Date(Date.UTC(yr, 0, 1) + x * 864e5); return weekly ? weekLab(d) : mname(x); },
       xname: weekly ? "Week" : "Month", aria });
     if (+$(`#${pre}-chart`).dataset.bridges) $(`#${pre}-legend`).append(el("li", {}, [el("span", { class: "key k3 dot" }), el("span", { text: "No sales that month" })]));
     if (thin) $(`#${pre}-legend`).append(fewLegend());
     const last = cur[cur.length - 1], parts = [];
-    const when = x => { const d = new Date(Date.UTC(yr, 0, 1) + x * 864e5); return weekly ? `Week ending ${MON[d.getUTCMonth()]} ${d.getUTCDate()}` : MON_FULL[d.getUTCMonth()]; };
+    const when = x => { const d = new Date(Date.UTC(yr, 0, 1) + x * 864e5); return weekly ? `Week ending ${MON[d.getUTCMonth()]} ${d.getUTCDate()}` : mname(x); };
     if (last) parts.push(`${when(last.x)}: ${fmt$(last.y)}`);
     if (last && ago.length) { const a = ago.reduce((b, p) => Math.abs(p.x - last.x) < Math.abs(b.x - last.x) ? p : b, ago[0]);
       if (Math.abs(a.x - last.x) <= (weekly ? 4 : 20)) parts.push(`same ${weekly ? "week" : "month"} last year ${fmt$(a.y)}`); }
@@ -1255,8 +1280,11 @@ details.method > :not(summary) { margin-top: 10px; }
     chips($("#trend-series"), sids.map(s => ({ v: s, t: c.rows === "weight" ? `${ser(s).label} lb` : ser(s).label.replace(/, Sel\. /, ", Sel. ") })), () => S.tsid, v => S.tsid = v);
     const where = isState() ? `every ${stName()} auction` : nameOf(mk);
     $("#trend-sub").textContent = `${serName(S.tsid)}, ${where}. Monthly average, ${perUnit()}.`;
-    yearChart("trend", Y.series[S.tsid], Y.year, `${serName(S.tsid)}: price this year, last year and the ${D.meta.base_years} average, ${isState() ? stName() : nameOf(mk)}`,
-      { base: D.meta.base_years });
+    const g = Y.series[S.tsid], bd = builtDay(), lastM = g.cur.length ? +g.cur[g.cur.length - 1][0].slice(-5, -3) : 0;   // points are "MM-DD"
+    const partial = bd && +bd.slice(0, 4) === Y.year && +bd.slice(5, 7) === lastM ? lastM : 0;
+    const drawn = [g.ago.length ? "last year" : null, g.avg.length ? `the ${D.meta.base_years} average` : null].filter(Boolean);
+    yearChart("trend", g, Y.year, `${serName(S.tsid)}: price this year${drawn.length ? `, ${drawn.join(" and ")}` : ""}, ${isState() ? stName() : nameOf(mk)}`,
+      { base: D.meta.base_years, partial });
     const sp = D.season.series[S.tsid];
     if (sp) { const b = el("button", { type: "button", class: "linkish", text: "See the usual seasonal pattern for this line" });
       b.addEventListener("click", () => { S.scls = S.tcls; S.sgrade = S.tgrade; S.ssid = S.tsid; setTab("season"); window.scrollTo({ top: 0 }); });
@@ -1275,7 +1303,7 @@ details.method > :not(summary) { margin-top: 10px; }
     if (!g) return;
     const gname = c.grades ? `Selection ${S.tgrade} ` : "";
     $("#curve-title").textContent = `${gname}${gname ? c.t.toLowerCase() : c.t}: price by weight`;
-    $("#curve-sub").textContent = `Every ${stName()} auction, ${span(C.now[0], C.now[1])} vs. the same weeks a year earlier, ${perUnit()}. Tap a point for head counts.`;
+    $("#curve-sub").textContent = `Every ${stName()} auction, ${winText(D.report.state)} vs. the same weeks a year earlier, ${perUnit()}. Tap a point for head counts.`;
     $("#curve-legend").replaceChildren(el("li", {}, [el("span", { class: "key k1" }), el("span", { text: "Last 4 weeks" })]),
       el("li", {}, [el("span", { class: "key k1 dash" }), el("span", { text: "A year earlier" })]));
     const pts = a => a.map(p => ({ x: (p[0] + p[1]) / 2, y: p[2], head: p[3], lo: p[0], hi: p[1] }));
@@ -1312,6 +1340,9 @@ details.method > :not(summary) { margin-top: 10px; }
     }
     renderHolidays();
   }
+  // the holiday rows: Western and Orthodox Easter counted apart (review, 12/8/2026); Passover's first day where sales support it
+  const HOLS = [["Easter", "Easter (Western)"], ["Orthodox Easter", "Orthodox Easter (Pascha)"], ["Passover", "Passover (first day)"],
+    ["Eid al-Fitr", "Eid al-Fitr"], ["Eid al-Adha", "Eid al-Adha"], ["Christmas", "Christmas"]];
   const HOL_WIN = [["3-4 wk before", "3-4 weeks before"], ["1-2 wk before", "1-2 weeks before"], ["holiday wk + 1 after", "Holiday week and the week after"]];
   function renderHolidays() {
     const H = D.holidays, keys = Object.keys(H);
@@ -1323,31 +1354,33 @@ details.method > :not(summary) { margin-top: 10px; }
     $("#hol-table").hidden = none; $("#hol-none").hidden = !none;
     if (none) $("#hol-none").textContent = `${stName()} auctions have too few years of sales to show prices around the holidays for ${h.label.replace(/^./, x => x.toLowerCase())}.`;
     else {
-      const pc = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v))}%`;
+      const pc = v => { const x = Math.round(v); return `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}%`; };   // never "−0%"
       const cell = e => {
         if (!e) return el("td", { class: "none", text: "–" });
         const near0 = Math.abs(e.pct) < 2;            // within 2% of the year's average reads as average
         return el("td", {}, [el("span", { class: "eff " + (near0 ? "flat" : e.pct > 0 ? "up" : "down"), text: near0 ? "About average" : pc(e.pct) }),
           el("span", { class: "rng", text: `${near0 ? pc(e.pct) + "; " : ""}${e.years} years: ${pc(e.lo)} to ${pc(e.hi)}` })]);
       };
-      const hs = ["Easter", "Eid al-Fitr", "Eid al-Adha", "Christmas"];
+      const hs = HOLS.filter(([n]) => n !== "Passover" || h.windows.some(e => e.holiday === n));
       $("#hol-table").replaceChildren(
         el("caption", { text: `Price vs. its 12-month average, ${h.first.slice(0, 4)}-${h.last.slice(0, 4)} (${fmtN(h.sales)} sales)` }),
         el("thead", {}, el("tr", {}, [el("th", { text: "Holiday" }), ...HOL_WIN.map(([, t]) => el("th", { text: t }))])),
-        el("tbody", {}, hs.map(n => el("tr", {}, [el("td", { text: n }), ...HOL_WIN.map(([w]) => cell(h.windows.find(e => e.holiday === n && e.window === w)))]))));
+        el("tbody", {}, hs.map(([n, t]) => el("tr", {}, [el("td", { text: t }), ...HOL_WIN.map(([w]) => cell(h.windows.find(e => e.holiday === n && e.window === w)))]))));
     }
     const fmtD = s => wday(s, true);
-    $("#hol-next").replaceChildren(...D.next_holidays.map(n => {
+    // Passover is listed where any of the state's holiday lines has its years
+    const pass = Object.values(D.holidays).some(x => (x.windows || []).some(e => e.holiday === "Passover"));
+    $("#hol-next").replaceChildren(...D.next_holidays.filter(n => n.holiday !== "Passover" || pass).map(n => {
       const d = iso(n.date), a = new Date(d - 14 * 864e5), b = new Date(d - 864e5);
       const md = x => `${MON[x.getMonth()]} ${x.getDate()}`;
-      return el("li", {}, [el("b", { text: n.holiday }), el("span", { text: fmtD(n.date) + (n.holiday === "Ramadan start" ? "" : ` · 1-2 weeks before: ${md(a)}-${md(b)}`) })]);
+      return el("li", {}, [el("b", { text: (HOLS.find(([k]) => k === n.holiday) || [, n.holiday])[1] }), el("span", { text: fmtD(n.date) + (n.holiday === "Ramadan start" ? "" : ` · 1-2 weeks before: ${md(a)}-${md(b)}`) })]);
     }));
   }
 
   // ---------- National lamb (sheep only) ----------
   const NAT = [{ v: "slaughter", t: "Slaughter lambs", name: "Three-market auction price, slaughter lambs", unit: "$/cwt live",
                  sub: "Wooled and shorn slaughter lambs, Choice and Prime, 100-150 lb" },
-               { v: "feeder", t: "Feeder lambs", name: "Three-market auction price, feeder lambs", unit: "$/cwt",
+               { v: "feeder", t: "Feeder lambs", name: "Sioux Falls auction price, feeder lambs", unit: "$/cwt",
                  sub: "Feeder lambs, Medium and Large 1-2, 60-90 lb" },
                { v: "cutout", t: "Lamb cutout", name: "Lamb carcass cutout", unit: "$/cwt carcass",
                  sub: "USDA's estimated lamb carcass cutout value, gross" }];
@@ -1356,12 +1389,16 @@ details.method > :not(summary) { margin-top: 10px; }
     fetch("data/lamb.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(j => { LAMB = j; }).catch(e => { console.error(e); LAMB_ERR = true; }).finally(() => { if (S.tab === "lamb") render(); });
   }
-  // weekly points into this year / last year / the 3 years before last, on this year's calendar (weeks end Friday)
+  // weekly points into this year / last year / the 3 years before last (weeks end Friday), each year's week moved to this
+  // year's Friday of the same number (its nth Friday), so a week's 2026, 2025 and average share one row in the data table
+  // and one point on the axis (review, 12/8/2026; before, each year kept its own date and its own row)
   function natYears(pts, yr) {
     const by = {}; for (const [w, v] of pts) { const y = +w.slice(0, 4); (by[y] = by[y] || []).push([w, v]); }
-    const wkOf = s => { const d = iso(s); return Math.floor((d - new Date(d.getFullYear(), 0, 1)) / (7 * 864e5)); };
-    const move = (arr, y) => (arr || []).map(([w, v]) => { const d = iso(w); return [`${yr}-${w.slice(5)}`, v, null, y, wkOf(w)]; })
-      .filter(p => !(p[0].endsWith("02-29")));
+    const U = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+    const wkOf = s => Math.floor((U(s) - Date.UTC(+s.slice(0, 4), 0, 1)) / (7 * 864e5));
+    const f0 = Date.UTC(yr, 0, 1 + (5 - new Date(Date.UTC(yr, 0, 1)).getUTCDay() + 7) % 7);     // this year's first Friday
+    const at = k => new Date(f0 + 7 * k * 864e5).toISOString().slice(0, 10);
+    const move = (arr, y) => (arr || []).map(([w, v]) => [at(wkOf(w)), v, null, y, wkOf(w)]).filter(p => p[0].startsWith(String(yr)));
     const base = [yr - 4, yr - 3, yr - 2], acc = {};
     for (const y of base) for (const p of move(by[y], y)) { (acc[p[4]] = acc[p[4]] || []).push(p); }
     const avg = Object.values(acc).filter(a => new Set(a.map(p => p[3])).size === 3)
@@ -1376,8 +1413,10 @@ details.method > :not(summary) { margin-top: 10px; }
     const n = NAT.find(x => x.v === S.nat) || NAT[0], pts = LAMB[n.v], yr = +pts[pts.length - 1][0].slice(0, 4);
     const base = `${yr - 4}-${yr - 2}`;
     $("#lamb-sub").textContent = n.v === "cutout" ? `${n.sub}. Weekly average of daily values, ${n.unit}.`
+      : n.v === "feeder" ? `${n.sub}, at ${LAMB.meta.feeder_market}. Weekly, ${n.unit}.`
       : `${n.sub}, the average of ${LAMB.meta.markets}. Weekly, ${n.unit}.`;
-    yearChart("lamb", natYears(pts, yr), yr, `${n.name}: this year, last year and the ${base} average`, { base, weekly: true, noHead: true, unit: n.unit });
+    const ny = natYears(pts, yr), drawn = [ny.ago.length ? "last year" : null, ny.avg.length ? `the ${base} average` : null].filter(Boolean);
+    yearChart("lamb", ny, yr, `${n.name}: this year${drawn.length ? `, ${drawn.join(" and ")}` : ""}`, { base, weekly: true, noHead: true, unit: n.unit });
     const P = LAMB.packer || [];
     $("#packer-sub").textContent = "USDA's weekly report of lambs packers bought on the open market (negotiated), Choice and Prime, live weight, $/cwt. " +
       `USDA publishes it only as a weekly text report, so this page has it from ${P.length ? day(P[0][0], true) : "late October 2026"} on and will chart it once a year of weeks is in.`;
@@ -1385,8 +1424,10 @@ details.method > :not(summary) { margin-top: 10px; }
     $("#packer-table").replaceChildren(el("thead", {}, el("tr", {}, [el("th", { text: "Week ending" }), el("th", { text: "$/cwt live" }), el("th", { text: "Head" })])),
       el("tbody", {}, last.length ? last.map(([d, v, h]) => el("tr", {}, [el("td", { text: day(d, true) }), el("td", { class: "price", text: fmt$(v) }), el("td", { text: fmtN(h) })]))
         : el("tr", {}, el("td", { colspan: "3", class: "none", text: "No weeks yet." }))));
-    $("#lamb-note").textContent = `The three-market prices average the weekly price at ${LAMB.meta.markets}, each auction's head-weighted price for the week, ` +
-      `from USDA's auction reports. The cutout is USDA's estimated value of a lamb carcass from its cut prices (report LM_XL502), averaged over each week's days. ` +
+    $("#lamb-note").textContent = `The slaughter lamb price averages the weekly price at ${LAMB.meta.markets}, each auction's head-weighted price for the week, ` +
+      `from USDA's auction reports; a week is drawn only when at least ${LAMB.meta.min_markets} of the three sold the line. The feeder lamb price comes from ` +
+      `${LAMB.meta.feeder_market}, alone, head-weighted by week: since 2023 the other two have seldom sold this line. Weeks are matched across years by ` +
+      `their number in the year. The cutout is USDA's estimated value of a lamb carcass from its cut prices (report LM_XL502), averaged over each week's days. ` +
       `The ${base} average is drawn only for weeks all three years had a price. Weeks end Friday.`;
   }
 
@@ -1435,17 +1476,19 @@ details.method > :not(summary) { margin-top: 10px; }
         note: [headNote(), avg ? `The ${D.meta.base_years} average is drawn only for months all three years had sales.` : null].filter(Boolean).join(" ") }; },
     "curve-chart": () => { const C = D.curve;
       return { ...stateShot(), title: `${textOf("#curve-title").replace(/: price by weight$/, "")} by weight, ${stName()}`,
-        sub: `Price, ${perUnit()}, every ${stName()} auction, ${span(C.now[0], C.now[1])} vs. the same weeks a year earlier`,
+        sub: `Price, ${perUnit()}, every ${stName()} auction, ${winText(D.report.state)} vs. the same weeks a year earlier`,
         note: headNote(), xaxis: "Weight (lb), by USDA weight class" }; },
     "season-chart": () => { const yrs = D.season.years;
       return { ...stateShot(), title: `Seasonal price pattern, ${shotWhat(S.ssid)}, ${stName()}`,
         sub: `Each month vs. its 12-month average, ${yrs[0]}-${yrs[yrs.length - 1]}, every ${stName()} auction together`,
         note: "Thin lines on each bar show the range across years." }; },
     "lamb-chart": () => { const n = NAT.find(x => x.v === S.nat) || NAT[0], pts = LAMB[n.v], last = pts[pts.length - 1][0];
-      return { title: n.v === "cutout" ? "Lamb carcass cutout value, U.S." : `${n.t.replace(/s$/, "")} prices, three-market auction average`,
+      return { title: n.v === "cutout" ? "Lamb carcass cutout value, U.S." : n.v === "feeder" ? `Feeder lamb prices, ${LAMB.meta.feeder_market.replace(/, .*/, "")} auction`
+          : `${n.t.replace(/s$/, "")} prices, three-market auction average`,
         sub: `${n.sub}, weekly average, ${n.unit}`,
         note: n.v === "cutout" ? "USDA's estimated value of a lamb carcass from its cut prices, averaged over each week's days."
-          : `The weekly average of ${LAMB.meta.markets}.`,
+          : n.v === "feeder" ? `From ${LAMB.meta.feeder_market}, alone.`
+          : `The weekly average of ${LAMB.meta.markets}; weeks with fewer than ${LAMB.meta.min_markets} of them are left off.`,
         source: `Source: USDA-AMS. Weeks through ${day(last, true)}.`, file: "us-lamb", stamp: last }; },
   };
   // the light theme's colors (the plain :root rules, outside the dark-mode ones), set on the chart drawn for the picture
